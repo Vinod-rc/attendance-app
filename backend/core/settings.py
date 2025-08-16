@@ -10,9 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 import dj_database_url
 import os
+import logging
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -27,8 +29,8 @@ SECRET_KEY = 'django-insecure-p8!h0l#_9eajh@25j7g50xd18emo3ch((8nw@)txlbbjz7a$mp
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
 
+ALLOWED_HOSTS = ['attendance-app-1-ffls.onrender.com', '127.0.0.1', 'localhost']
 
 # Application definition
 
@@ -48,9 +50,12 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'core.middlewares.ResponseTimeMiddleware',  # Add response time tracking
+    'core.middlewares.UserContextMiddleware',  # Re-enabled for JWT authentication
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -60,9 +65,10 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'core.urls'
 CORS_ALLOW_ALL_ORIGINS = True  # For development only
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-]
+# CORS_ALLOWED_ORIGINS = [
+#     "http://localhost:3000",
+#     "https://navodaya.onrender.com",
+# ]
 
 TEMPLATES = [
     {
@@ -88,13 +94,83 @@ WSGI_APPLICATION = 'core.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'attendance_db_69d8',
-        'USER': 'attendance_db_69d8_user',
-        'PASSWORD': '5FT2JBRWE46tT4V8HqahLQJiKM5tSGXD',
-        'HOST': 'dpg-d21rkpnfte5s73801k60-a.singapore-postgres.render.com',
-        'PORT': '5432',  # default PostgreSQL port
+        'NAME': 'jnv_db',
+        'USER': 'neondb_owner',
+        'PASSWORD': 'npg_vtwfzPTosQ93',
+        'HOST': 'ep-fragrant-sky-a15e5igb-pooler.ap-southeast-1.aws.neon.tech',
+        'PORT': '5432',
+        'OPTIONS': {
+            'sslmode': 'require',
+            'connect_timeout': 10,  # Correct parameter name for psycopg2
+            'application_name': 'attendance_app',
+        },
+        'CONN_MAX_AGE': 300,  # Persistent connections for performance
+        'CONN_HEALTH_CHECKS': True,
     }
 }
+
+# Performance optimizations for development
+if DEBUG:
+    # Faster password hashing for development
+    PASSWORD_HASHERS = [
+        'django.contrib.auth.hashers.MD5PasswordHasher',
+    ]
+    
+    # Reduce database connection pooling in development for faster startup
+    DATABASES['default']['CONN_MAX_AGE'] = 0
+    
+else:
+    # Production password hashers
+    PASSWORD_HASHERS = [
+        'django.contrib.auth.hashers.Argon2PasswordHasher',
+        'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+        'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+        'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+    ]
+
+
+# Logging configuration
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'simple': {
+            'format': '{levelname} {message}',
+            'style': '{',
+        },
+        'verbose': {
+            'format': '{asctime} - {name} - {levelname} - {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple' if DEBUG else 'verbose',
+            'level': 'WARNING' if DEBUG else 'INFO',
+        },
+        'file': {
+            'class': 'logging.FileHandler',
+            'filename': 'app.log',
+            'formatter': 'verbose',
+            'level': 'INFO',
+        },
+    },
+    'root': {
+        'handlers': ['console'] if DEBUG else ['console', 'file'],
+        'level': 'WARNING' if DEBUG else 'INFO',
+    },
+    'loggers': {
+        'django.db.backends': {
+            'level': 'ERROR' if DEBUG else 'WARNING',  # Reduce DB query logging in development
+            'handlers': ['console'],
+            'propagate': False,
+        },
+    },
+}
+
+# Logger reference for backwards compatibility
+logger = logging.getLogger(__name__)
 
 
 # Password validation
@@ -121,7 +197,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Kolkata'
 
 USE_I18N = True
 
@@ -132,6 +208,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+
+STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -147,6 +225,33 @@ REST_FRAMEWORK = {
     )
 }
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-]
+CORS_ALLOW_ALL_ORIGINS = True  # For development only
+# CORS_ALLOWED_ORIGINS = [
+#     "http://localhost:3000",
+#     "https://navodaya.onrender.com",
+#     "http://navodaya-management.onrender.com",
+#     "https://navodaya-management.onrender.com",
+# ]
+
+# Add JWT settings
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(days=1),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': False,
+}
+
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
+# Email Configuration for Backup System
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() == 'true'
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'your-email@gmail.com')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', 'your-app-password')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'JNV Attendance System <your-email@gmail.com>')
+
+# Backup System Configuration
+BACKUP_EMAIL_RECIPIENTS = ['vinodrc3@gmail.com']
+BACKUP_RETENTION_DAYS = 90  # Keep backups for 90 days
+BACKUP_MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB max file size
